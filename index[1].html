@@ -1,0 +1,69 @@
+<!doctype html><html lang="de"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><title>OLED Kaufampel</title><style>
+:root{color-scheme:light;--bg:#f4f5f7;--ink:#18212b;--muted:#647080;--line:#e0e4e9}*{box-sizing:border-box}body{margin:0;background:var(--bg);color:var(--ink);font:15px/1.5 system-ui,sans-serif}main{max-width:1120px;margin:auto;padding:32px 20px}h1{font-size:clamp(28px,5vw,42px);letter-spacing:-.05em;margin:0}p{margin:6px 0 16px}.muted,small{color:var(--muted)}.toolbar{display:flex;flex-wrap:wrap;gap:8px;align-items:center;margin:24px 0}button,select,input{font:inherit}button,select{border:1px solid var(--line);border-radius:8px;background:white;padding:9px 14px;cursor:pointer;color:var(--ink)}button.active{background:#18212b;color:white;border-color:#18212b}button:hover,a:hover{filter:brightness(.94)}.grid{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:16px}.tier{background:white;border:1px solid var(--line);border-top:5px solid var(--color);border-radius:12px;padding:18px;min-width:0}.head{display:flex;align-items:center;gap:10px;margin-bottom:12px}.letter{display:grid;place-items:center;width:34px;height:34px;background:var(--color);color:white;border-radius:8px;font-weight:800;font-size:20px}h2{font-size:19px;margin:0}h3{font-size:16px;margin:0}.series{border-top:1px solid var(--line);padding:12px 0}.series:last-child{padding-bottom:0}.model{display:grid;grid-template-columns:minmax(0,1.3fr) repeat(2,minmax(0,1fr));gap:8px;align-items:center;padding:8px 0;border-bottom:1px solid #f0f1f3}.model:last-child{border:0}.code{font-size:12px;font-weight:650;overflow-wrap:anywhere}a{color:#243d5c;text-decoration:none;font-size:13px;font-weight:650}.price{display:flex;flex-direction:column;align-items:flex-start}.price small{font-size:10px}.price input{width:100%;min-width:0;border:1px solid var(--line);border-radius:5px;padding:5px}.notice{background:#fff;border:1px solid var(--line);border-radius:10px;padding:12px 16px;font-size:13px;margin:18px 0}.tag{font-size:11px;color:var(--muted);font-weight:normal}.empty{color:var(--muted);font-size:14px}footer{margin-top:24px;font-size:12px;color:var(--muted)}.best a{color:#147347;font-weight:800}.stale{color:#9a5410}@media(max-width:720px){main{padding:20px 12px}.grid{grid-template-columns:1fr}.tier{padding:14px}.toolbar{margin:16px 0}}@media print{.toolbar,.notice,footer{display:none}.grid{display:block}.tier{break-inside:avoid;margin-bottom:10px}body{background:white}}
+</style></head><body><main><header><small>KAUFBERATER · DEUTSCHLAND · 2025–2026</small><h1>OLED Kaufampel</h1><p class="muted">Größe wählen und zuletzt erfolgreich geprüfte Preise vergleichen.</p></header><div class="toolbar" id="sizes" aria-label="Bildschirmgröße"></div><div class="toolbar"><label><input id="budget" type="checkbox"> Nur bekannte Preise bis 1.500 €</label><button id="reload">Preise neu laden</button></div><div class="notice" id="notice" role="status"></div><div class="grid" id="grid"></div><footer>Preisvergleich für Neuware. Versand und Lieferbarkeit beim Händler prüfen. Die Kaufampel ist eine individuelle Priorisierung, keine allgemeine Testnote. Modellcodes mit „Suchkandidat“ sind nicht einzeln auf aktuelle Lieferbarkeit geprüft. Angezeigte Preise sind datierte Momentaufnahmen und können inzwischen abweichen.</footer></main>
+<script>
+const catalog={G5:{year:2025,brand:'LG',codes:{48:['G59LS'],55:['G59LS','G56LS'],65:['G59LS','G56LS'],77:[]}},C6:{year:2026,brand:'LG',codes:{48:['C67LA','C68LA','C6ELB'],55:['C67LA','C68LA','C69LB','C6ELB'],65:['C64LA','C66LA','C66LB','C67LA','C68LA','C69LB','C6ELB'],77:['C67LA','C68LA','C69LB','C6ELB']}},C5:{year:2025,brand:'LG',codes:{48:['C56LB','C57LA','C58LA','C59LB','C5ELB'],55:['C54LA','C56LA','C56LB','C57LA','C58LA','C59LB','C5ELB'],65:['C54LA','C56LA','C56LB','C57LA','C58LA','C59LB','C5ELB'],77:['C56LA','C56LB','C57LA','C58LA','C59LB','C5ELB']}},S90H:{year:2026,brand:'Samsung'},S90F:{year:2025,brand:'Samsung'}};
+const confirmed=new Set(['OLED48G59LS','OLED55G59LS','OLED65G59LS','OLED48C67LA','OLED48C68LA','OLED48C6ELB','OLED55C6ELB','OLED77C6ELB','OLED77C5ELB','GQ48S90H','GQ55S90H','GQ65S90H','GQ77S90H']);
+const tiers={A:['Kaufen','#267344'],B:['Kompromisslösung','#326c9f'],C:['Absolute Notlösung','#a66c13'],D:['Vermeiden','#b13d42']};
+let size=65, prices={};
+const $=id=>document.getElementById(id);
+const euro=n=>new Intl.NumberFormat('de-DE',{style:'currency',currency:'EUR'}).format(n);
+const esc=s=>String(s).replace(/[&<>"']/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
+function grade(s){return s==='G5'?(size===48?'C':'A'):s[0]==='C'?'B':s==='S90H'?(size===77?'B':'C'):(size===65?'B':'C')}
+function note(s){return s==='G5'?(size===48?'Kein Tandem-OLED; Standfuß':'Premium-OLED; LS mit Standfuß'):s[0]==='C'?'Gute Alternative mit Standfuß':s==='S90H'?(size===77?'QD-OLED laut bisheriger Einordnung':'WOLED laut bisheriger Einordnung'):size===65?'QD-OLED laut bisheriger Einordnung':'WOLED laut bisheriger Einordnung'}
+function codes(s){let c=catalog[s];return c.brand==='LG'?c.codes[size].map(x=>'OLED'+size+x):['GQ'+size+s]}
+function url(code,shop){return (shop==='idealo'?'https://www.idealo.de/preisvergleich/MainSearchProductCategory.html?q=':'https://www.amazon.de/s?k=')+encodeURIComponent(code)}
+function priceCell(code,shop){
+  const p=prices[code+'|'+shop];
+  const other=prices[code+'|'+(shop==='idealo'?'amazon':'idealo')];
+  const known=p&&Number.isFinite(p.value)&&p.value>0;
+  const best=known&&(!other||!Number.isFinite(other.value)||p.value<=other.value);
+  const age=known?(Date.now()-Date.parse(p.checkedAt))/86400000:Infinity;
+  const date=known&&!Number.isNaN(age)?new Date(p.checkedAt).toLocaleString('de-DE',{dateStyle:'short',timeStyle:'short'}):'';
+  const label=known?euro(p.value):(shop==='idealo'?'idealo öffnen':'Amazon öffnen');
+  const detail=known?`<small class="${age>1?'stale':''}">${esc(shop)} · zuletzt erfolgreich geprüft: ${esc(date)}${age>1?' · älter als 24 Stunden':''}</small>`:'<small>Kein geprüfter Preis</small>';
+  let link=url(code,shop);
+  if(known&&typeof p.url==='string')try{const source=new URL(p.url);if(source.protocol==='https:'&&source.hostname===(shop==='idealo'?'www.idealo.de':'www.amazon.de'))link=source.href}catch{}
+  return `<div class="price ${best?'best':''}"><a href="${esc(link)}" target="_blank" rel="noopener noreferrer">${esc(label)} ↗</a>${detail}</div>`;
+}
+function render(){
+  $('sizes').innerHTML=[48,55,65,77].map(n=>`<button data-size="${n}" class="${size===n?'active':''}" aria-pressed="${size===n}">${n} Zoll</button>`).join('');
+  let html='';
+  for(const [g,[label,color]] of Object.entries(tiers)){
+    html+=`<section class="tier" style="--color:${color}"><div class="head"><span class="letter">${g}</span><h2>${label}</h2></div>`;
+    if(g==='D')html+='<h3>LG B5 / B6</h3><p class="muted">Nicht Teil dieser Kaufempfehlung.</p>';
+    else {
+      let count=0;
+      for(const s of Object.keys(catalog)){
+        if(grade(s)!==g)continue;
+        const list=codes(s).filter(c=>!$('budget').checked||['idealo','amazon'].some(shop=>prices[c+'|'+shop]?.value>0&&prices[c+'|'+shop].value<=1500));
+        if(!list.length)continue;
+        count++;
+        html+=`<div class="series"><h3>${catalog[s].brand} ${s} <span class="tag">${catalog[s].year}</span></h3><small>${note(s)}</small>`;
+        for(const c of list)html+=`<div class="model"><div class="code">${c}${confirmed.has(c)?'':'<br><span class="tag">Suchkandidat</span>'}</div>${priceCell(c,'idealo')}${priceCell(c,'amazon')}</div>`;
+        html+='</div>';
+      }
+      if(!count)html+='<p class="empty">Kein Modell mit bekanntem Preis im Filter.</p>';
+    }
+    html+='</section>';
+  }
+  $('grid').innerHTML=html;
+}
+async function loadPrices(){
+  $('notice').textContent='Gespeicherte Preise werden geladen. Fehlende Preise werden nicht geschätzt.';
+  try{
+    const response=await fetch('prices.json',{cache:'no-store'});
+    if(!response.ok)throw new Error(`HTTP ${response.status}`);
+    const data=await response.json();
+    if(data.version!==1||!data.prices||typeof data.prices!=='object')throw new Error('Ungültige Preisdaten');
+    prices=data.prices;
+    const count=Object.keys(prices).length;
+    $('notice').textContent=count?`${count} zuletzt erfolgreich geprüfte Preise. Jede Preisangabe zeigt ihren eigenen Prüfzeitpunkt. Fehlende Preise werden nicht geschätzt.`:'Noch keine erfolgreich geprüften Preise. Händlerlinks sind verfügbar.';
+  }catch(error){$('notice').textContent=`Preisdaten konnten nicht geladen werden (${error.message}). Händlerlinks sind verfügbar.`}
+  render();
+}
+$('sizes').onclick=e=>{if(e.target.dataset.size){size=Number(e.target.dataset.size);render()}};
+$('budget').onchange=render;
+$('reload').onclick=loadPrices;
+render();loadPrices();
+</script></body></html>
