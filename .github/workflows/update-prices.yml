@@ -11,6 +11,7 @@ permissions:
   contents: write
   pages: write
   id-token: write
+  issues: write
 
 concurrency:
   group: price-update
@@ -30,7 +31,9 @@ jobs:
       - name: Modellzuordnung prüfen
         run: node scripts/update-prices.mjs --self-test
       - name: Öffentliche strukturierte Preisdaten prüfen
-        run: node scripts/update-prices.mjs
+        env:
+          GITHUB_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+        run: node scripts/update-prices.mjs --notify
       - name: Erfolgreiche Preise speichern
         run: |
           if git diff --quiet -- prices.json; then
