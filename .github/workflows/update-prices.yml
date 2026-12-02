@@ -1,0 +1,57 @@
+name: Preise aktualisieren
+
+on:
+  push:
+    branches: [main]
+  schedule:
+    - cron: '17 */6 * * *'
+  workflow_dispatch:
+
+permissions:
+  contents: write
+  pages: write
+  id-token: write
+
+concurrency:
+  group: price-update
+  cancel-in-progress: false
+
+jobs:
+  update:
+    runs-on: ubuntu-latest
+    environment:
+      name: github-pages
+      url: ${{ steps.deployment.outputs.page_url }}
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: '24'
+      - name: Modellzuordnung prüfen
+        run: node scripts/update-prices.mjs --self-test
+      - name: Öffentliche strukturierte Preisdaten prüfen
+        run: node scripts/update-prices.mjs
+      - name: Erfolgreiche Preise speichern
+        run: |
+          if git diff --quiet -- prices.json; then
+            echo 'Keine neuen geprüften Preise.'
+            exit 0
+          fi
+          git config user.name 'github-actions[bot]'
+          git config user.email '41898282+github-actions[bot]@users.noreply.github.com'
+          git add prices.json
+          git commit -m 'Preise aktualisieren'
+          git push
+      - name: GitHub Pages vorbereiten
+        uses: actions/configure-pages@v5
+      - name: Website-Paket erstellen
+        run: |
+          mkdir -p _site
+          cp index.html prices.json _site/
+      - name: Website-Paket hochladen
+        uses: actions/upload-pages-artifact@v4
+        with:
+          path: _site
+      - name: Website veröffentlichen
+        id: deployment
+        uses: actions/deploy-pages@v4
